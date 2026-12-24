@@ -3,131 +3,186 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no" />
-<meta name="theme-color" content="#0b0d12" />
+<meta name="theme-color" content="#07090c" />
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' gap: https://localhost capacitor://localhost; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'" />
 <meta name="referrer" content="no-referrer" />
 <title>CamGuard · 몰카 탐지</title>
 <style>
   :root{
-    --bg:#0b0d12; --panel:#141821; --panel2:#1b2130; --line:#28303f;
-    --txt:#eef2f8; --dim:#8a93a6; --accent:#f50a6e; --accent2:#19d3c5;
-    --warn:#ffb020; --ok:#2ec16b;
+    --bg:#07090c; --panel:#0e1116; --panel2:#141821; --line:#222935;
+    --txt:#e7ecf2; --dim:#76818f; --mut:#4a5362;
+    --primary:#3f7df0; --primary2:#2f66d6;
+    --alert:#ff4747; --warn:#f3a52a; --ok:#33c089; --signal:#4fb6c9;
+    --mono:ui-monospace,"SF Mono","JetBrains Mono",Menlo,Consolas,monospace;
   }
   *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
   html,body{margin:0; height:100%}
   body{
-    background:var(--bg); color:var(--txt);
+    color:var(--txt); background:var(--bg);
     font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Pretendard,Roboto,sans-serif;
     display:flex; flex-direction:column; overflow:hidden;
     padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   }
-  header{padding:14px 16px 10px; text-align:center}
-  header h1{margin:0; font-size:17px; letter-spacing:.3px; font-weight:700}
-  header h1 b{color:var(--accent)}
-  header p{margin:3px 0 0; font-size:11px; color:var(--dim)}
 
-  /* tabs */
-  nav{display:flex; gap:6px; padding:0 12px 10px}
+  /* ---- header ---- */
+  header{padding:14px 16px 11px; border-bottom:1px solid var(--line);
+    background:linear-gradient(180deg,rgba(20,24,33,.5),transparent)}
+  .brand{display:flex; align-items:center; gap:9px}
+  .brand .logo{font-size:16px; opacity:.9}
+  .brand h1{margin:0; font-size:16px; font-weight:800; letter-spacing:2.5px; font-family:var(--mono)}
+  .brand h1 b{color:var(--signal); font-weight:800}
+  .brand .ver{margin-left:auto; font-family:var(--mono); font-size:9.5px; letter-spacing:1px; color:var(--mut);
+    border:1px solid var(--line); border-radius:5px; padding:3px 7px}
+  header p{margin:7px 0 0; font-size:10px; color:var(--dim); font-family:var(--mono); letter-spacing:1.2px}
+
+  /* ---- tabs ---- */
+  nav{display:flex; border-bottom:1px solid var(--line); background:var(--panel)}
   nav button{
-    flex:1; padding:10px 6px; border:1px solid var(--line); background:var(--panel);
-    color:var(--dim); border-radius:12px; font-size:12.5px; font-weight:600;
-    display:flex; flex-direction:column; align-items:center; gap:3px; transition:.15s;
+    flex:1; padding:11px 4px 9px; border:0; background:transparent; position:relative;
+    color:var(--dim); font-size:11.5px; font-weight:700;
+    display:flex; flex-direction:column; align-items:center; gap:4px; transition:color .15s;
   }
-  nav button .ic{font-size:18px}
-  nav button.on{background:var(--panel2); color:var(--txt); border-color:var(--accent)}
+  nav button .ic{font-size:15px; filter:grayscale(.3) opacity(.8); transition:.15s}
+  nav button::after{content:""; position:absolute; left:16%; right:16%; bottom:-1px; height:2px; background:transparent; transition:.18s}
+  nav button.on{color:var(--txt)}
+  nav button.on .ic{filter:none}
+  nav button.on::after{background:var(--signal); box-shadow:0 0 10px rgba(79,182,201,.5)}
 
   main{flex:1; min-height:0; position:relative; overflow-y:auto}
   .view{display:none; height:100%; flex-direction:column}
   .view.on{display:flex}
 
   /* ---- scanner ---- */
-  .stage{position:relative; flex:1; min-height:0; background:#000; overflow:hidden}
-  video{position:absolute; inset:0; width:100%; height:100%; object-fit:cover; opacity:.0; transition:opacity .4s}
-  canvas#overlay{position:absolute; inset:0; width:100%; height:100%}
-  .reticle{position:absolute; inset:0; pointer-events:none;
-    background:radial-gradient(circle at center, transparent 44%, rgba(0,0,0,.45) 100%)}
-  .hint{position:absolute; left:0; right:0; top:14px; text-align:center; font-size:12px; color:#cfd6e4;
-    text-shadow:0 1px 4px #000; padding:0 20px}
-  .badge{position:absolute; top:12px; right:12px; background:rgba(0,0,0,.55); border:1px solid var(--line);
-    border-radius:20px; padding:6px 12px; font-size:12px; font-weight:700}
-  .badge b{color:var(--accent)}
+  .stage{position:relative; flex:1; min-height:0; margin:12px; border-radius:6px; overflow:hidden;
+    background:#05070a; border:1px solid var(--line)}
+  video{position:absolute; inset:0; z-index:1; width:100%; height:100%; object-fit:cover; opacity:0; transition:opacity .5s}
+  canvas#overlay{position:absolute; inset:0; z-index:3; width:100%; height:100%}
+  .grid{position:absolute; inset:0; z-index:0; opacity:.5;
+    background-image:
+      linear-gradient(rgba(90,110,130,.14) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(90,110,130,.14) 1px, transparent 1px);
+    background-size:30px 30px}
+  .cross{position:absolute; inset:0; z-index:1; pointer-events:none}
+  .cross::before,.cross::after{content:""; position:absolute; background:rgba(79,182,201,.22)}
+  .cross::before{left:50%; top:0; bottom:0; width:1px; transform:translateX(-.5px)}
+  .cross::after{top:50%; left:0; right:0; height:1px; transform:translateY(-.5px)}
+  .scanline{position:absolute; left:0; right:0; top:3%; height:2px; z-index:2; pointer-events:none;
+    background:linear-gradient(90deg,transparent,rgba(79,182,201,.75),transparent);
+    box-shadow:0 0 14px rgba(79,182,201,.4); animation:scanmove 3.6s cubic-bezier(.45,0,.55,1) infinite}
+  @keyframes scanmove{0%{top:3%}50%{top:97%}100%{top:3%}}
+  .vign{position:absolute; inset:0; z-index:3; pointer-events:none;
+    background:radial-gradient(circle at center, transparent 55%, rgba(0,0,0,.55) 100%)}
+  .frame{position:absolute; inset:14px; z-index:4; pointer-events:none}
+  .frame span{position:absolute; width:22px; height:22px}
+  .frame .tl{top:0;left:0; border-top:2px solid var(--signal); border-left:2px solid var(--signal)}
+  .frame .tr{top:0;right:0; border-top:2px solid var(--signal); border-right:2px solid var(--signal)}
+  .frame .bl{bottom:0;left:0; border-bottom:2px solid var(--signal); border-left:2px solid var(--signal)}
+  .frame .br{bottom:0;right:0; border-bottom:2px solid var(--signal); border-right:2px solid var(--signal)}
+  .hint{position:absolute; left:0; right:0; top:50%; transform:translateY(-50%); z-index:5; text-align:center;
+    font-size:12px; line-height:1.7; color:#c3ccd7; text-shadow:0 2px 10px #000; padding:0 34px}
+  .badge{position:absolute; top:13px; left:13px; z-index:6; display:flex; align-items:center; gap:7px;
+    background:rgba(5,7,10,.72); border:1px solid var(--line); border-radius:5px; padding:6px 11px;
+    font-family:var(--mono); font-size:11px; letter-spacing:.5px; backdrop-filter:blur(8px)}
+  .badge .dot{width:7px; height:7px; border-radius:50%; background:var(--signal); box-shadow:0 0 8px var(--signal);
+    animation:blink 1.4s ease-in-out infinite}
+  @keyframes blink{50%{opacity:.3}}
+  .badge b{color:var(--alert); font-weight:700}
+  .badge .lbl{color:var(--dim)}
 
-  .controls{padding:12px 16px calc(12px + env(safe-area-inset-bottom)); background:var(--panel);
-    border-top:1px solid var(--line); display:flex; flex-direction:column; gap:10px}
+  .controls{padding:0 12px calc(14px + env(safe-area-inset-bottom)); display:flex; flex-direction:column; gap:10px}
   .row{display:flex; gap:10px}
-  .btn{flex:1; padding:14px; border-radius:14px; border:1px solid var(--line); background:var(--panel2);
-    color:var(--txt); font-size:14px; font-weight:700; display:flex; align-items:center; justify-content:center; gap:8px}
-  .btn.primary{background:var(--accent); border-color:var(--accent)}
-  .btn.ok{background:transparent}
-  .btn[aria-pressed=true]{background:var(--accent2); border-color:var(--accent2); color:#002a26}
+  .btn{flex:1; padding:14px; border-radius:7px; border:1px solid var(--line); background:var(--panel2);
+    color:var(--txt); font-size:13.5px; font-weight:700; letter-spacing:.3px;
+    display:flex; align-items:center; justify-content:center; gap:8px; transition:transform .07s, background .15s}
+  .btn:active{transform:scale(.98)}
+  .btn.primary{background:linear-gradient(180deg,var(--primary),var(--primary2)); border-color:var(--primary2); color:#fff}
+  .btn[aria-pressed=true]{background:var(--signal); border-color:var(--signal); color:#03181c}
   .btn:disabled{opacity:.4}
-  .sens{display:flex; align-items:center; gap:10px; font-size:12px; color:var(--dim)}
-  .sens input{flex:1; accent-color:var(--accent)}
+  .sens{display:flex; align-items:center; gap:12px; font-size:11px; color:var(--dim); font-family:var(--mono);
+    letter-spacing:.5px; background:var(--panel); border:1px solid var(--line); border-radius:7px; padding:10px 13px}
+  .sens input{flex:1; accent-color:var(--signal); height:3px}
+  .sens b{min-width:30px; text-align:right; color:var(--txt); font-weight:600}
 
   /* ---- magnet ---- */
-  .mag{flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:22px; padding:24px}
-  .gauge{position:relative; width:230px; height:230px}
+  .mag{flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:26px; padding:22px}
+  .gauge{position:relative; width:238px; height:238px}
   .gauge svg{transform:rotate(-90deg)}
+  #gTrack{stroke:#1a2030}
+  .gticks line{stroke:#2a3340; stroke-width:2}
+  #gArc{transition:stroke-dashoffset .12s linear, stroke .25s}
   .gval{position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center}
-  .gval .num{font-size:44px; font-weight:800; line-height:1}
-  .gval .unit{font-size:12px; color:var(--dim); margin-top:4px}
-  .gval .st{font-size:13px; font-weight:700; margin-top:10px; padding:4px 12px; border-radius:20px}
+  .gval .num{font-size:56px; font-weight:700; line-height:1; font-family:var(--mono); letter-spacing:-2px}
+  .gval .unit{font-size:10px; color:var(--dim); margin-top:8px; font-family:var(--mono); letter-spacing:1.5px}
+  .gval .st{font-size:11px; font-weight:800; margin-top:13px; padding:5px 13px; border-radius:5px;
+    font-family:var(--mono); letter-spacing:1px}
   .magbtn{display:flex; gap:10px; width:100%; max-width:360px}
-  .magnote{font-size:12px; color:var(--dim); text-align:center; max-width:340px; line-height:1.55}
+  .magnote{font-size:12px; color:var(--dim); text-align:center; max-width:330px; line-height:1.65}
+  .magnote b{color:#b7c0cd}
 
   /* ---- info / network ---- */
-  .info{padding:18px 18px calc(24px + env(safe-area-inset-bottom)); overflow-y:auto}
-  .card{background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:14px 16px; margin-bottom:12px}
-  .card h3{margin:0 0 8px; font-size:14px; display:flex; align-items:center; gap:8px}
-  .card p{margin:0; font-size:12.5px; color:var(--dim); line-height:1.65}
+  .info{padding:12px 12px calc(24px + env(safe-area-inset-bottom)); overflow-y:auto}
+  .card{background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:15px 16px; margin-bottom:11px}
+  .card h3{margin:0 0 11px; font-size:13px; font-weight:800; display:flex; align-items:center; gap:8px; letter-spacing:.3px}
+  .card p{margin:0; font-size:12.5px; color:var(--dim); line-height:1.7}
   .card p + p{margin-top:8px}
-  .kv{font-size:12.5px; margin-top:6px}
-  .kv span{color:var(--dim)}
-  .tag{display:inline-block; font-size:10.5px; font-weight:700; padding:2px 8px; border-radius:20px; margin-left:auto}
-  .tag.y{background:rgba(46,193,107,.15); color:var(--ok)}
-  .tag.n{background:rgba(245,10,110,.15); color:var(--accent)}
-  ul.tips{margin:8px 0 0; padding-left:18px; font-size:12.5px; color:var(--dim); line-height:1.7}
-  a{color:var(--accent2)}
-  .foot{font-size:10.5px; color:#596073; text-align:center; padding:10px 20px 4px; line-height:1.6}
-  .host{border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin-bottom:8px; background:var(--panel2)}
-  .host .top{display:flex; align-items:center; gap:8px; font-size:13px; font-weight:700}
-  .host .ip{font-variant-numeric:tabular-nums}
-  .host .lv{margin-left:auto; font-size:10.5px; font-weight:800; padding:2px 9px; border-radius:20px}
-  .host .lv.high{background:rgba(245,10,110,.18); color:#f50a6e}
-  .host .lv.watch{background:rgba(255,176,32,.16); color:#ffb020}
-  .host .lv.normal{background:rgba(138,147,166,.14); color:#8a93a6}
-  .host .meta{font-size:11.5px; color:var(--dim); margin-top:5px; line-height:1.5}
+  .kv{font-size:12px; margin-top:8px; display:flex; justify-content:space-between; gap:10px;
+    font-family:var(--mono); padding-bottom:8px; border-bottom:1px solid rgba(34,41,53,.5)}
+  .kv:last-of-type{border-bottom:0}
+  .kv span{color:var(--mut); letter-spacing:.5px}
+  .kv b{font-weight:600}
+  .tag{display:inline-block; font-size:9.5px; font-weight:800; padding:3px 8px; border-radius:4px; margin-left:auto;
+    font-family:var(--mono); letter-spacing:.8px}
+  .tag.y{background:rgba(51,192,137,.12); color:var(--ok); border:1px solid rgba(51,192,137,.3)}
+  .tag.n{background:rgba(255,71,71,.1); color:var(--alert); border:1px solid rgba(255,71,71,.3)}
+  ul.tips{margin:11px 0 0; padding-left:17px; font-size:12px; color:var(--dim); line-height:1.8}
+  a{color:var(--signal)}
+  .foot{font-size:10px; color:var(--mut); text-align:center; padding:14px 20px 6px; line-height:1.8; font-family:var(--mono)}
+  .host{border:1px solid var(--line); border-radius:7px; padding:11px 13px; margin-bottom:8px; background:var(--panel2)}
+  .host.high{border-color:rgba(255,71,71,.4); background:linear-gradient(180deg,rgba(255,71,71,.06),var(--panel2))}
+  .host .top{display:flex; align-items:center; gap:8px; font-size:13px; font-weight:700; font-family:var(--mono)}
+  .host .ip{letter-spacing:.5px}
+  .host .lv{margin-left:auto; font-size:9.5px; font-weight:800; padding:3px 9px; border-radius:4px; font-family:var(--mono); letter-spacing:.8px}
+  .host .lv.high{background:rgba(255,71,71,.16); color:var(--alert)}
+  .host .lv.watch{background:rgba(243,165,42,.15); color:var(--warn)}
+  .host .lv.normal{background:rgba(118,129,143,.13); color:var(--dim)}
+  .host .meta{font-size:11px; color:var(--dim); margin-top:6px; line-height:1.6; font-family:var(--mono)}
   .host .meta b{color:var(--txt)}
-  .pill{display:inline-block; font-size:10px; background:#0b0d12; border:1px solid var(--line); border-radius:6px; padding:1px 6px; margin:2px 4px 0 0}
+  .pill{display:inline-block; font-size:10px; background:#060809; border:1px solid var(--line); border-radius:4px;
+    padding:2px 6px; margin:3px 4px 0 0; font-family:var(--mono)}
+  #scanBtn{margin-top:14px; width:100%}
 </style>
 </head>
 <body>
 <header>
-  <h1><b>CAM</b>GUARD</h1>
-  <p>숨은 카메라 · 전자기기 탐지 (프라이버시 보호용)</p>
+  <div class="brand"><span class="logo">🛡</span><h1>CAM<b>GUARD</b></h1><span class="ver">LOCAL · v1.0</span></div>
+  <p>HIDDEN CAMERA &amp; DEVICE DETECTION · 몰카 탐지</p>
 </header>
 
 <nav id="nav">
   <button data-v="scan" class="on"><span class="ic">🔦</span>렌즈 반사</button>
   <button data-v="mag"><span class="ic">🧲</span>자기장</button>
-  <button data-v="info"><span class="ic">📶</span>네트워크·안내</button>
+  <button data-v="info"><span class="ic">📶</span>네트워크</button>
 </nav>
 
 <main>
   <!-- ============ SCANNER ============ -->
   <section class="view on" id="v-scan">
     <div class="stage" id="stage">
+      <div class="grid"></div>
+      <div class="cross"></div>
       <video id="video" playsinline muted autoplay></video>
       <canvas id="overlay"></canvas>
-      <div class="reticle"></div>
-      <div class="hint" id="hint">시작을 눌러 카메라를 켜고, 플래시를 켠 뒤<br>의심 물건(연기감지기·콘센트·시계 등)을 천천히 비추세요</div>
-      <div class="badge">의심 반사점 <b id="spotCount">—</b></div>
+      <div class="scanline"></div>
+      <div class="vign"></div>
+      <div class="frame"><span class="tl"></span><span class="tr"></span><span class="bl"></span><span class="br"></span></div>
+      <div class="hint" id="hint">시작을 눌러 카메라를 켜고, 플래시를 켠 뒤<br>의심 물건(연기감지기·콘센트·시계 등)을<br>천천히 비추세요</div>
+      <div class="badge"><span class="dot"></span><span class="lbl">TARGETS</span> <b id="spotCount">—</b></div>
     </div>
     <div class="controls">
       <div class="sens">
-        민감도
+        SENSITIVITY
         <input id="sens" type="range" min="200" max="254" value="238">
-        <span id="sensVal">238</span>
+        <b id="sensVal">238</b>
       </div>
       <div class="row">
         <button class="btn primary" id="startBtn">▶ 시작</button>
@@ -140,15 +195,16 @@
   <section class="view" id="v-mag">
     <div class="mag">
       <div class="gauge">
-        <svg width="230" height="230" viewBox="0 0 230 230">
-          <circle cx="115" cy="115" r="100" fill="none" stroke="#28303f" stroke-width="18"/>
-          <circle id="gArc" cx="115" cy="115" r="100" fill="none" stroke="#19d3c5" stroke-width="18"
-                  stroke-linecap="round" stroke-dasharray="628" stroke-dashoffset="628"/>
+        <svg width="238" height="238" viewBox="0 0 238 238">
+          <circle id="gTrack" cx="119" cy="119" r="100" fill="none" stroke-width="14"/>
+          <g class="gticks" id="gticks"></g>
+          <circle id="gArc" cx="119" cy="119" r="100" fill="none" stroke="#4fb6c9" stroke-width="14"
+                  stroke-linecap="butt" stroke-dasharray="628" stroke-dashoffset="628"/>
         </svg>
         <div class="gval">
           <div class="num" id="magNum">—</div>
-          <div class="unit">µT (자기장 세기)</div>
-          <div class="st" id="magSt" style="background:#1b2130;color:#8a93a6">대기 중</div>
+          <div class="unit">µT · FIELD</div>
+          <div class="st" id="magSt" style="background:#141821;color:#76818f">STANDBY</div>
         </div>
       </div>
       <div class="magbtn">
@@ -157,7 +213,7 @@
       </div>
       <p class="magnote" id="magNote">
         측정을 켜고 폰 <b>뒷면</b>을 물체에 가까이 대세요. 주변보다 값이 크게 튀면 내부에 전자회로·모터·자석이 있다는 신호예요.
-        먼저 허공에서 <b>기준값 보정</b>을 눌러 환경 자기장을 0점으로 맞추면 변화가 더 잘 보입니다.
+        먼저 허공에서 <b>기준값 보정</b>을 눌러 0점을 맞추면 변화가 더 잘 보입니다.
       </p>
     </div>
   </section>
@@ -166,19 +222,19 @@
   <section class="view" id="v-info">
     <div class="info">
       <div class="card">
-        <h3>📶 네트워크 몰카 스캔 <span class="tag y" id="scanTag">네이티브</span></h3>
-        <div class="kv"><span>연결 상태 </span><b id="netOnline">—</b></div>
-        <div class="kv"><span>로컬 IP </span><b id="netIP">확인 중…</b></div>
-        <div class="kv"><span>서브넷 </span><b id="netSub">—</b></div>
-        <button class="btn primary" id="scanBtn" style="margin-top:12px; width:100%">🔍 같은 와이파이 기기 스캔</button>
-        <div id="scanStatus" style="font-size:12px; color:var(--dim); margin-top:10px; text-align:center"></div>
+        <h3>📶 네트워크 몰카 스캔 <span class="tag y" id="scanTag">NATIVE</span></h3>
+        <div class="kv"><span>STATUS</span><b id="netOnline">—</b></div>
+        <div class="kv"><span>LOCAL IP</span><b id="netIP">확인 중…</b></div>
+        <div class="kv"><span>SUBNET</span><b id="netSub">—</b></div>
+        <button class="btn primary" id="scanBtn">🔍 같은 와이파이 기기 스캔</button>
+        <div id="scanStatus" style="font-size:12px; color:var(--dim); margin-top:12px; text-align:center; line-height:1.6; font-family:var(--mono)"></div>
         <div id="scanResults" style="margin-top:12px"></div>
-        <p id="scanWebNote" style="margin-top:10px; display:none">브라우저(웹)에서는 보안상 같은 와이파이의 다른 기기를 <b>스캔할 수 없습니다</b>. 이 기능은 <b>안드로이드 앱(APK)</b>에서만 동작해요. 지금은 웹으로 열려서 비활성화됩니다.</p>
+        <p id="scanWebNote" style="margin-top:10px; display:none">브라우저(웹)에서는 보안상 같은 와이파이의 다른 기기를 <b>스캔할 수 없습니다</b>. 이 기능은 <b>안드로이드 앱(APK)</b>에서만 동작해요. 지금은 웹으로 열려 비활성화됩니다.</p>
       </div>
 
       <div class="card">
-        <h3>🔦 렌즈 반사 탐지 <span class="tag y">웹 가능</span></h3>
-        <p>플래시를 켜고 카메라로 비추면 렌즈가 빛을 되쏘아 <b>작고 강한 점</b>으로 반짝입니다. 어두운 방에서, 각도를 조금씩 바꿔가며 천천히 비추세요. 움직여도 계속 반짝이는 점이 진짜 의심 지점입니다.</p>
+        <h3>🔦 렌즈 반사 탐지 <span class="tag y">ACTIVE</span></h3>
+        <p>플래시를 켜고 카메라로 비추면 렌즈가 빛을 되쏘아 <b>작고 강한 점</b>으로 반짝입니다. 어두운 방에서 각도를 조금씩 바꿔가며 천천히 비추세요. 움직여도 계속 반짝이는 점이 진짜 의심 지점입니다.</p>
         <ul class="tips">
           <li>자주 숨기는 곳: 연기감지기, 콘센트·멀티탭, 디지털시계, 공유기, 액자, 티슈케이스, 옷걸이, 전구소켓</li>
           <li>거울·유리·금속 반사와 구분: 렌즈 반사는 각도를 바꿔도 점이 '따라오며' 유지됨</li>
@@ -186,18 +242,18 @@
       </div>
 
       <div class="card">
-        <h3>🧲 자기장 탐지 <span class="tag y" id="magTag">확인중</span></h3>
+        <h3>🧲 자기장 탐지 <span class="tag y" id="magTag">CHECK</span></h3>
         <p>전자기기엔 코일·자석이 있어 자기장이 주변보다 높게 나옵니다. 안드로이드 크롬에서 동작하며, iOS 사파리는 센서를 막아둬 지원되지 않을 수 있어요.</p>
       </div>
 
       <div class="card">
-        <h3>⚠️ 웹앱의 한계 <span class="tag n">읽어보기</span></h3>
+        <h3>⚠️ 한계와 안내 <span class="tag n">NOTICE</span></h3>
         <p>• 네트워크/포트/RF 스캔은 브라우저에서 불가 → 네이티브 앱 또는 전용 장비 필요<br>
         • SD카드에만 녹화하는(네트워크 미사용) 몰카는 반사·자기장으로만 탐지 가능<br>
         • 100% 탐지가 아니라 <b>의심 지점 좁히기</b> 도구입니다. 확신이 서면 숙박업소·관계기관에 신고하세요.</p>
       </div>
 
-      <p class="foot">본 도구는 개인의 프라이버시 보호(불법촬영 점검) 목적입니다.<br>타인의 기기·통신을 무단으로 침해·감청하는 용도로 사용하지 마세요.</p>
+      <p class="foot">PRIVACY SELF-AUDIT TOOL · 개인 프라이버시 점검용<br>타인의 기기·통신을 무단으로 침해·감청하는 용도로 사용하지 마세요.</p>
     </div>
   </section>
 </main>
@@ -214,6 +270,19 @@ nav.addEventListener('click', e=>{
   if(v!=='mag') stopMag();
 });
 
+/* ---------------- gauge ticks ---------------- */
+(function ticks(){
+  const g=document.getElementById('gticks'); if(!g) return;
+  let s='';
+  for(let i=0;i<60;i++){
+    const a=i*6*Math.PI/180, r1=119, r2=i%5===0?106:111;
+    const x1=119+r1*Math.cos(a), y1=119+r1*Math.sin(a);
+    const x2=119+r2*Math.cos(a), y2=119+r2*Math.sin(a);
+    s+=`<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"/>`;
+  }
+  g.innerHTML=s;
+})();
+
 /* ---------------- lens reflection scanner ---------------- */
 const video = document.getElementById('video');
 const overlay = document.getElementById('overlay');
@@ -226,10 +295,9 @@ const spotCount = document.getElementById('spotCount');
 const hint = document.getElementById('hint');
 
 let stream=null, track=null, raf=0, running=false, torchOn=false;
-// offscreen downscale buffer for fast processing
 const work = document.createElement('canvas');
 const wctx = work.getContext('2d', {willReadFrequently:true});
-const WW = 240; // process width
+const WW = 240;
 
 sens.addEventListener('input', ()=> sensVal.textContent = sens.value);
 
@@ -248,7 +316,6 @@ startBtn.addEventListener('click', async ()=>{
   await video.play().catch(()=>{});
   video.style.opacity = 1;
   track = stream.getVideoTracks()[0];
-  // torch support?
   const caps = track.getCapabilities ? track.getCapabilities() : {};
   torchBtn.disabled = !caps.torch;
   torchBtn.title = caps.torch ? '' : '이 기기/브라우저는 플래시 제어를 지원하지 않습니다';
@@ -275,7 +342,8 @@ function stopScan(){
   video.style.opacity=0; torchOn=false; torchBtn.setAttribute('aria-pressed',false); torchBtn.disabled=true;
   startBtn.textContent='▶ 시작'; startBtn.classList.add('primary');
   octx.clearRect(0,0,overlay.width,overlay.height);
-  spotCount.textContent='—';
+  spotCount.textContent='—'; spotCount.style.color='';
+  hint.style.display=''; hint.style.opacity=1;
 }
 
 function loop(){
@@ -288,34 +356,37 @@ function loop(){
     let img;
     try{ img = wctx.getImageData(0,0,WW,WH); }catch(e){ raf=requestAnimationFrame(loop); return; }
     const d = img.data, thr = +sens.value;
-    // match overlay to displayed size
     const rect = overlay.getBoundingClientRect();
     overlay.width = rect.width; overlay.height = rect.height;
     const sx = overlay.width/WW, sy = overlay.height/WH;
     octx.clearRect(0,0,overlay.width,overlay.height);
 
-    // find small very-bright specular blobs via simple grid-based peak detection
     const spots = findSpots(d, WW, WH, thr);
     let flagged=0;
     for(const s of spots){
-      const cx=s.x*sx, cy=s.y*sy, r=Math.max(10, Math.min(28, s.n*sx*0.9+8));
-      octx.beginPath(); octx.arc(cx,cy,r,0,7);
-      octx.strokeStyle='rgba(245,10,110,.95)'; octx.lineWidth=3; octx.stroke();
-      octx.beginPath(); octx.arc(cx,cy,r+6,0,7);
-      octx.strokeStyle='rgba(245,10,110,.35)'; octx.lineWidth=2; octx.stroke();
+      const cx=s.x*sx, cy=s.y*sy, r=Math.max(12, Math.min(30, s.n*sx*0.9+9));
+      // targeting box (forensic marker)
+      octx.strokeStyle='rgba(255,71,71,.95)'; octx.lineWidth=2;
+      octx.strokeRect(cx-r, cy-r, r*2, r*2);
+      // corner ticks
+      const t=6;
+      octx.beginPath();
+      octx.moveTo(cx-r,cy-r+t); octx.lineTo(cx-r,cy-r); octx.lineTo(cx-r+t,cy-r);
+      octx.moveTo(cx+r-t,cy-r); octx.lineTo(cx+r,cy-r); octx.lineTo(cx+r,cy-r+t);
+      octx.moveTo(cx-r,cy+r-t); octx.lineTo(cx-r,cy+r); octx.lineTo(cx-r+t,cy+r);
+      octx.moveTo(cx+r-t,cy+r); octx.lineTo(cx+r,cy+r); octx.lineTo(cx+r,cy+r-t);
+      octx.strokeStyle='rgba(255,71,71,1)'; octx.lineWidth=2.5; octx.stroke();
       flagged++;
     }
     spotCount.textContent = flagged;
-    spotCount.style.color = flagged>0 ? '#f50a6e' : '#2ec16b';
+    spotCount.style.color = flagged>0 ? '#ff4747' : '#33c089';
   }
   raf=requestAnimationFrame(loop);
 }
 
-// cluster bright pixels into blobs; keep small & intense ones (specular glints)
 function findSpots(d, w, h, thr){
   const bright = new Uint8Array(w*h);
   for(let i=0,p=0;i<d.length;i+=4,p++){
-    // luminance; also require low color spread (white-ish specular)
     const r=d[i],g=d[i+1],b=d[i+2];
     const l = 0.299*r+0.587*g+0.114*b;
     bright[p] = l>=thr ? 1 : 0;
@@ -326,7 +397,6 @@ function findSpots(d, w, h, thr){
     for(let x=0;x<w;x++){
       const idx=y*w+x;
       if(!bright[idx]||seen[idx]) continue;
-      // flood fill
       let n=0,sx=0,sy=0,minx=x,maxx=x,miny=y,maxy=y;
       stack.length=0; stack.push(idx); seen[idx]=1;
       while(stack.length){
@@ -336,18 +406,15 @@ function findSpots(d, w, h, thr){
         const nb=[cur-1,cur+1,cur-w,cur+w];
         for(const k of nb){
           if(k<0||k>=w*h||seen[k]||!bright[k]) continue;
-          // keep within same row bounds for -1/+1
           seen[k]=1; stack.push(k);
         }
       }
       const bw=maxx-minx+1, bh=maxy-miny+1, area=bw*bh;
-      // specular glint = small, compact, bright. Reject large blown-out regions (walls/windows/flash wash)
       if(n>=1 && n<=90 && bw<=14 && bh<=14 && (n/area)>0.35){
         spots.push({x:sx/n, y:sy/n, n});
       }
     }
   }
-  // cap to avoid clutter
   return spots.sort((a,b)=>b.n-a.n).slice(0,12);
 }
 
@@ -362,13 +429,13 @@ let magSensor=null, magRunning=false, baseline=0, lastMag=0;
 const ARC_LEN=628;
 
 const magSupported = ('Magnetometer' in window);
-magTag.textContent = magSupported ? '웹 가능' : '미지원(기기)';
+magTag.textContent = magSupported ? 'OK' : 'N/A';
 magTag.className = 'tag ' + (magSupported?'y':'n');
 
 magBtn.addEventListener('click', async ()=>{
   if(magRunning){ stopMag(); return; }
   if(!magSupported){
-    magSt.textContent='이 기기 미지원'; magSt.style.background='rgba(245,10,110,.15)'; magSt.style.color='#f50a6e';
+    magSt.textContent='UNSUPPORTED'; magSt.style.background='rgba(255,71,71,.14)'; magSt.style.color='#ff4747';
     magNote.innerHTML='이 브라우저/기기는 자기장 센서를 지원하지 않습니다. (iOS 사파리는 차단됨)<br>안드로이드 크롬에서 열어보세요.';
     return;
   }
@@ -379,12 +446,12 @@ magBtn.addEventListener('click', async ()=>{
     magSensor = new Magnetometer({frequency:15});
     magSensor.addEventListener('reading', onMag);
     magSensor.addEventListener('error', e=>{
-      magSt.textContent='센서 오류'; magNote.textContent='센서 접근이 거부되었습니다('+(e.error?.name||'')+'). HTTPS 및 권한을 확인하세요.';
+      magSt.textContent='SENSOR ERROR'; magNote.textContent='센서 접근이 거부되었습니다('+(e.error?.name||'')+'). HTTPS 및 권한을 확인하세요.';
     });
     magSensor.start();
     magRunning=true; magBtn.textContent='■ 정지'; magBtn.classList.remove('primary');
   }catch(err){
-    magSt.textContent='시작 실패'; magNote.textContent='센서를 시작할 수 없습니다: '+err.message;
+    magSt.textContent='START FAILED'; magNote.textContent='센서를 시작할 수 없습니다: '+err.message;
   }
 });
 
@@ -396,20 +463,19 @@ function onMag(){
   lastMag = mag;
   const shown = baseline ? Math.abs(mag-baseline) : mag;
   magNum.textContent = shown.toFixed(0);
-  // gauge: 0..150 µT delta range
   const frac = Math.max(0, Math.min(1, shown/150));
   gArc.style.strokeDashoffset = (ARC_LEN*(1-frac)).toFixed(0);
   let st, col, bg;
-  if(shown<40){ st='정상 범위'; col='#2ec16b'; bg='rgba(46,193,107,.15)'; gArc.style.stroke='#19d3c5'; }
-  else if(shown<80){ st='약한 반응'; col='#ffb020'; bg='rgba(255,176,32,.15)'; gArc.style.stroke='#ffb020'; }
-  else{ st='⚠ 강한 반응'; col='#f50a6e'; bg='rgba(245,10,110,.15)'; gArc.style.stroke='#f50a6e'; }
+  if(shown<40){ st='CLEAR'; col='#33c089'; bg='rgba(51,192,137,.14)'; gArc.style.stroke='#4fb6c9'; }
+  else if(shown<80){ st='WEAK SIGNAL'; col='#f3a52a'; bg='rgba(243,165,42,.14)'; gArc.style.stroke='#f3a52a'; }
+  else{ st='STRONG SIGNAL'; col='#ff4747'; bg='rgba(255,71,71,.14)'; gArc.style.stroke='#ff4747'; }
   magSt.textContent=st; magSt.style.color=col; magSt.style.background=bg;
 }
 function stopMag(){
   if(magSensor){ try{magSensor.stop();}catch(e){} magSensor=null; }
   magRunning=false; magBtn.textContent='▶ 측정 시작'; magBtn.classList.add('primary');
-  magSt.textContent='대기 중'; magSt.style.color='#8a93a6'; magSt.style.background='#1b2130';
-  gArc.style.strokeDashoffset=ARC_LEN;
+  magSt.textContent='STANDBY'; magSt.style.color='#76818f'; magSt.style.background='#141821';
+  gArc.style.strokeDashoffset=ARC_LEN; gArc.style.stroke='#4fb6c9';
 }
 
 /* ---------------- network scan (native plugin on Android) ---------------- */
@@ -423,18 +489,17 @@ const scanResults=document.getElementById('scanResults');
 const scanTag=document.getElementById('scanTag');
 const scanWebNote=document.getElementById('scanWebNote');
 
-onEl.textContent = navigator.onLine ? '온라인' : '오프라인';
-onEl.style.color = navigator.onLine ? '#2ec16b' : '#f50a6e';
+onEl.textContent = navigator.onLine ? 'ONLINE' : 'OFFLINE';
+onEl.style.color = navigator.onLine ? '#33c089' : '#ff4747';
 
 let NetworkScan=null;
 if(isNative){
   NetworkScan = window.Capacitor.registerPlugin('NetworkScan');
-  scanTag.textContent='앱 전용'; scanTag.className='tag y';
+  scanTag.textContent='NATIVE'; scanTag.className='tag y';
 }else{
-  scanTag.textContent='웹 비활성'; scanTag.className='tag n';
+  scanTag.textContent='WEB · OFF'; scanTag.className='tag n';
   scanBtn.disabled=true; scanBtn.style.opacity=.4;
   scanWebNote.style.display='block';
-  // best-effort local IP for display only
   ipEl.textContent='앱에서 확인';
   subEl.textContent='—';
 }
@@ -452,24 +517,23 @@ scanBtn.addEventListener('click', async ()=>{
     const hosts = (r.hosts||[]);
     const suspects = hosts.filter(h=>h.level==='high').length;
     const watch = hosts.filter(h=>h.level==='watch').length;
-    scanStatus.innerHTML = `기기 <b style="color:#eef2f8">${hosts.length}</b>대 발견 · `
-      + `<b style="color:#f50a6e">의심 ${suspects}</b> · <b style="color:#ffb020">주의 ${watch}</b>`;
+    scanStatus.innerHTML = `HOSTS <b style="color:#e7ecf2">${hosts.length}</b> · `
+      + `<b style="color:#ff4747">의심 ${suspects}</b> · <b style="color:#f3a52a">주의 ${watch}</b>`;
     if(!r.arpAvailable){
-      scanStatus.innerHTML += `<br><span style="color:#596073">· MAC/제조사는 안드로이드 보안정책으로 가려질 수 있어 포트 기준으로 판정</span>`;
+      scanStatus.innerHTML += `<br><span style="color:#4a5362">MAC/제조사는 안드로이드 보안정책으로 가려질 수 있어 포트 기준으로 판정</span>`;
     }
-    // sort suspicious first
     const order={high:0,watch:1,normal:2};
     hosts.sort((a,b)=> (order[a.level]-order[b.level]) || 0);
     scanResults.innerHTML = hosts.map(h=>{
       const lvTxt = h.level==='high'?'의심':h.level==='watch'?'주의':'정상';
       const ports = (h.openPorts||[]).map(p=>`<span class="pill">:${p}</span>`).join('');
       const vend = h.vendor ? `<b>${esc(h.vendor)}</b>` : '제조사 미상';
-      const self = h.isSelf ? ' <span class="pill">내 폰</span>' : '';
-      return `<div class="host">
+      const self = h.isSelf ? ' <span class="pill">THIS</span>' : '';
+      return `<div class="host ${h.level}">
         <div class="top"><span class="ip">${esc(h.ip)}</span>${self}
           <span class="lv ${h.level}">${lvTxt}</span></div>
         <div class="meta">${vend}${h.mac?` · ${esc(h.mac)}`:''}
-          ${ports?`<br>열린 포트: ${ports}`:'<br>카메라 포트 없음'}</div>
+          ${ports?`<br>PORTS: ${ports}`:'<br>카메라 포트 없음'}</div>
       </div>`;
     }).join('') || '<p style="color:var(--dim);font-size:12.5px">기기를 찾지 못했어요. 와이파이 연결을 확인하세요.</p>';
   }catch(e){
@@ -478,7 +542,7 @@ scanBtn.addEventListener('click', async ()=>{
     scanBtn.disabled=false;
   }
 });
-window.addEventListener('online', ()=>{ onEl.textContent='온라인'; onEl.style.color='#2ec16b'; });
+window.addEventListener('online', ()=>{ onEl.textContent='ONLINE'; onEl.style.color='#33c089'; });
 </script>
 </body>
 </html>
