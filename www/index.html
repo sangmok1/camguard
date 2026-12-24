@@ -268,6 +268,7 @@
         <div id="scanStatus" style="font-size:12px; color:var(--dim); margin-top:12px; text-align:center; line-height:1.6; font-family:var(--mono)"></div>
         <div id="scanResults" style="margin-top:12px"></div>
         <p id="scanWebNote" style="margin-top:10px; display:none">브라우저(웹)에서는 보안상 같은 와이파이의 다른 기기를 <b>스캔할 수 없습니다</b>. 이 기능은 <b>안드로이드 앱(APK)</b>에서만 동작해요. 지금은 웹으로 열려 비활성화됩니다.</p>
+        <div id="diag" style="margin-top:12px; padding-top:10px; border-top:1px solid rgba(34,41,53,.5); font-family:var(--mono); font-size:10px; color:var(--mut); line-height:1.7; letter-spacing:.3px"></div>
       </div>
 
       <div class="card">
@@ -311,11 +312,18 @@ nav.addEventListener('click', e=>{
 });
 
 /* ---------------- native bridge (Capacitor plugins) ---------------- */
-const CAP = window.Capacitor;
-const IS_NATIVE = !!(CAP && CAP.isNativePlatform && CAP.isNativePlatform());
-const NativeTorch  = IS_NATIVE ? CAP.registerPlugin('Torch') : null;
-const NativeMagnet = IS_NATIVE ? CAP.registerPlugin('Magnet') : null;
-const NativeScan   = IS_NATIVE ? CAP.registerPlugin('NetworkScan') : null;
+/* Wrapped so a bridge/plugin-registration hiccup can NEVER stop the
+   listeners below from attaching (otherwise the whole app goes dead). */
+let IS_NATIVE = false, NativeTorch = null, NativeMagnet = null, NativeScan = null;
+try{
+  const CAP = window.Capacitor;
+  IS_NATIVE = !!(CAP && typeof CAP.isNativePlatform === 'function' && CAP.isNativePlatform());
+  if(IS_NATIVE && typeof CAP.registerPlugin === 'function'){
+    NativeTorch  = CAP.registerPlugin('Torch');
+    NativeMagnet = CAP.registerPlugin('Magnet');
+    NativeScan   = CAP.registerPlugin('NetworkScan');
+  }
+}catch(err){ try{ console.error('native bridge init failed:', err); }catch(e){} }
 
 /* ---------------- locate flow (cross-tab case) ---------------- */
 let activeCase = null; // {label}
@@ -518,7 +526,7 @@ async function magAvailable(){
 magAvailable().then(ok=>{
   magTag.textContent = ok ? 'OK' : 'N/A';
   magTag.className = 'tag ' + (ok?'y':'n');
-});
+}).catch(()=>{});
 
 magBtn.addEventListener('click', async ()=>{
   if(magRunning){ stopMag(); return; }
@@ -588,7 +596,6 @@ function stopMag(){
 }
 
 /* ---------------- network scan (native plugin on Android) ---------------- */
-const isNative = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const onEl=document.getElementById('netOnline');
 const ipEl=document.getElementById('netIP');
 const subEl=document.getElementById('netSub');
@@ -601,9 +608,8 @@ const scanWebNote=document.getElementById('scanWebNote');
 onEl.textContent = navigator.onLine ? 'ONLINE' : 'OFFLINE';
 onEl.style.color = navigator.onLine ? '#33c089' : '#ff4747';
 
-let NetworkScan=null;
-if(isNative){
-  NetworkScan = window.Capacitor.registerPlugin('NetworkScan');
+const NetworkScan = NativeScan;
+if(NetworkScan){
   scanTag.textContent='NATIVE'; scanTag.className='tag y';
   ipEl.textContent='스캔하면 표시'; subEl.textContent='—';
 }else{
@@ -664,6 +670,19 @@ scanResults.addEventListener('click', e=>{
   switchTab('mag'); // magnetometer is the physical-locate tool
 });
 window.addEventListener('online', ()=>{ onEl.textContent='ONLINE'; onEl.style.color='#33c089'; });
+
+/* ---------------- self-diagnostic (shows what the native bridge actually provides) ---------------- */
+(async function diag(){
+  const d=document.getElementById('diag'); if(!d) return;
+  if(!IS_NATIVE){ d.textContent='engine: web (브라우저) · 네이티브 기능은 앱에서만'; return; }
+  let t='probe…', m='probe…';
+  d.textContent='engine: native · 플러그인 확인 중…';
+  try{ t = NativeTorch ? ((await NativeTorch.available()).available ? 'OK ✓' : 'none') : 'null'; }
+  catch(e){ t='ERR:'+(e.message||e); }
+  try{ m = NativeMagnet ? ((await NativeMagnet.available()).available ? 'OK ✓' : 'none') : 'null'; }
+  catch(e){ m='ERR:'+(e.message||e); }
+  d.innerHTML = `engine: native ✓ &nbsp; torch: ${t} &nbsp; sensor: ${m} &nbsp; scan: ${NativeScan?'ready':'null'}`;
+})();
 </script>
 </body>
 </html>
