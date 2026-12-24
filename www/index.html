@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no" />
 <meta name="theme-color" content="#07090c" />
-<meta http-equiv="Content-Security-Policy" content="default-src 'self' gap: https://localhost capacitor://localhost; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' gap: https://localhost capacitor://localhost; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://localhost capacitor://localhost; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://localhost; media-src 'self' blob: mediastream:; connect-src 'self' https://localhost capacitor://localhost; object-src 'none'; base-uri 'self'" />
 <meta name="referrer" content="no-referrer" />
 <title>CamGuard · 몰카 탐지</title>
 <style>
@@ -313,17 +313,30 @@ nav.addEventListener('click', e=>{
 
 /* ---------------- native bridge (Capacitor plugins) ---------------- */
 /* Wrapped so a bridge/plugin-registration hiccup can NEVER stop the
-   listeners below from attaching (otherwise the whole app goes dead). */
+   listeners below from attaching (otherwise the whole app goes dead).
+   Detection covers several Capacitor API shapes; CAP_INFO is surfaced
+   in the diagnostic line so we can see exactly what the device exposes. */
 let IS_NATIVE = false, NativeTorch = null, NativeMagnet = null, NativeScan = null;
+let CAP_INFO = 'window.Capacitor 없음';
 try{
   const CAP = window.Capacitor;
-  IS_NATIVE = !!(CAP && typeof CAP.isNativePlatform === 'function' && CAP.isNativePlatform());
-  if(IS_NATIVE && typeof CAP.registerPlugin === 'function'){
-    NativeTorch  = CAP.registerPlugin('Torch');
-    NativeMagnet = CAP.registerPlugin('Magnet');
-    NativeScan   = CAP.registerPlugin('NetworkScan');
+  if(CAP){
+    const plat = (typeof CAP.getPlatform === 'function') ? CAP.getPlatform() : (CAP.platform || '?');
+    const isNat = (typeof CAP.isNativePlatform === 'function')
+      ? CAP.isNativePlatform()
+      : (CAP.isNative === true || (plat && plat !== 'web' && plat !== '?'));
+    IS_NATIVE = !!isNat;
+    CAP_INFO = 'platform=' + plat + ' · native=' + IS_NATIVE + ' · keys=[' + Object.keys(CAP).join(',') + ']';
+    const reg = (name)=> (typeof CAP.registerPlugin === 'function')
+      ? CAP.registerPlugin(name)
+      : (CAP.Plugins ? CAP.Plugins[name] : null);
+    if(IS_NATIVE){
+      NativeTorch  = reg('Torch');
+      NativeMagnet = reg('Magnet');
+      NativeScan   = reg('NetworkScan');
+    }
   }
-}catch(err){ try{ console.error('native bridge init failed:', err); }catch(e){} }
+}catch(err){ CAP_INFO = 'bridge err: ' + (err && (err.message||err)); }
 
 /* ---------------- locate flow (cross-tab case) ---------------- */
 let activeCase = null; // {label}
@@ -674,14 +687,15 @@ window.addEventListener('online', ()=>{ onEl.textContent='ONLINE'; onEl.style.co
 /* ---------------- self-diagnostic (shows what the native bridge actually provides) ---------------- */
 (async function diag(){
   const d=document.getElementById('diag'); if(!d) return;
-  if(!IS_NATIVE){ d.textContent='engine: web (브라우저) · 네이티브 기능은 앱에서만'; return; }
+  const esc=s=>(s==null?'':String(s)).replace(/[<>&]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;'}[c]));
+  d.innerHTML = 'bridge: ' + esc(CAP_INFO);
+  if(!IS_NATIVE){ d.innerHTML += '<br>engine: web · 네이티브 기능은 앱에서만 (브리지 미감지)'; return; }
   let t='probe…', m='probe…';
-  d.textContent='engine: native · 플러그인 확인 중…';
   try{ t = NativeTorch ? ((await NativeTorch.available()).available ? 'OK ✓' : 'none') : 'null'; }
   catch(e){ t='ERR:'+(e.message||e); }
   try{ m = NativeMagnet ? ((await NativeMagnet.available()).available ? 'OK ✓' : 'none') : 'null'; }
   catch(e){ m='ERR:'+(e.message||e); }
-  d.innerHTML = `engine: native ✓ &nbsp; torch: ${t} &nbsp; sensor: ${m} &nbsp; scan: ${NativeScan?'ready':'null'}`;
+  d.innerHTML += `<br>torch: ${esc(t)} &nbsp; sensor: ${esc(m)} &nbsp; scan: ${NativeScan?'ready':'null'}`;
 })();
 </script>
 </body>
