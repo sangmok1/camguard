@@ -1,0 +1,15 @@
+{
+  "name": "camguard",
+  "version": "1.0.0",
+  "private": true,
+  "description": "CamGuard - hidden camera & device detector (personal use)",
+  "scripts": {
+    "sync": "cap sync",
+    "apk": "cd android && ./gradlew assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/cli": "^9.2.1",
+    "@capacitor/core": "^9.2.1"
+  }
+}
