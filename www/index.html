@@ -310,6 +310,13 @@ nav.addEventListener('click', e=>{
   switchTab(b.dataset.v);
 });
 
+/* ---------------- native bridge (Capacitor plugins) ---------------- */
+const CAP = window.Capacitor;
+const IS_NATIVE = !!(CAP && CAP.isNativePlatform && CAP.isNativePlatform());
+const NativeTorch  = IS_NATIVE ? CAP.registerPlugin('Torch') : null;
+const NativeMagnet = IS_NATIVE ? CAP.registerPlugin('Magnet') : null;
+const NativeScan   = IS_NATIVE ? CAP.registerPlugin('NetworkScan') : null;
+
 /* ---------------- locate flow (cross-tab case) ---------------- */
 let activeCase = null; // {label}
 function setCase(c){ activeCase = c; renderBanner(); }
@@ -373,9 +380,15 @@ startBtn.addEventListener('click', async ()=>{
   await video.play().catch(()=>{});
   video.style.opacity = 1;
   track = stream.getVideoTracks()[0];
-  const caps = track.getCapabilities ? track.getCapabilities() : {};
-  torchBtn.disabled = !caps.torch;
-  torchBtn.title = caps.torch ? '' : '이 기기/브라우저는 플래시 제어를 지원하지 않습니다';
+  let torchAvail = false;
+  if(NativeTorch){
+    try{ torchAvail = (await NativeTorch.available()).available; }catch(e){ torchAvail=false; }
+  }else{
+    const caps = track.getCapabilities ? track.getCapabilities() : {};
+    torchAvail = !!caps.torch;
+  }
+  torchBtn.disabled = !torchAvail;
+  torchBtn.title = torchAvail ? '' : '이 기기는 플래시 제어를 지원하지 않습니다';
   running = true;
   startBtn.textContent = '■ 정지';
   startBtn.classList.remove('primary');
@@ -384,17 +397,25 @@ startBtn.addEventListener('click', async ()=>{
 });
 
 torchBtn.addEventListener('click', async ()=>{
-  if(!track) return;
   torchOn = !torchOn;
   try{
-    await track.applyConstraints({ advanced:[{ torch: torchOn }] });
+    if(NativeTorch){ await NativeTorch.set({ on: torchOn }); }
+    else if(track){ await track.applyConstraints({ advanced:[{ torch: torchOn }] }); }
     torchBtn.setAttribute('aria-pressed', torchOn);
-  }catch(e){ torchOn=false; torchBtn.setAttribute('aria-pressed', false); }
+    torchBtn.title='';
+  }catch(e){
+    torchOn=false; torchBtn.setAttribute('aria-pressed', false);
+    torchBtn.title='플래시 오류: '+(e.message||e);
+    hint.style.display=''; hint.style.opacity=1;
+    hint.innerHTML='플래시를 켤 수 없어요<br><small>'+(e.message||e)+'</small>';
+    setTimeout(()=>{ if(running){ hint.style.opacity=0; setTimeout(()=>hint.style.display='none',400);} }, 2500);
+  }
 });
 
 function stopScan(){
   running=false; cancelAnimationFrame(raf);
-  if(track){ try{ track.applyConstraints({advanced:[{torch:false}]}); }catch(e){} }
+  if(NativeTorch){ try{ NativeTorch.set({on:false}); }catch(e){} }
+  else if(track){ try{ track.applyConstraints({advanced:[{torch:false}]}); }catch(e){} }
   if(stream){ stream.getTracks().forEach(t=>t.stop()); stream=null; track=null; }
   video.style.opacity=0; torchOn=false; torchBtn.setAttribute('aria-pressed',false); torchBtn.disabled=true;
   startBtn.textContent='▶ 시작'; startBtn.classList.add('primary');
@@ -488,30 +509,40 @@ const magProx=document.getElementById('magProx');
 const magPeak=document.getElementById('magPeak');
 const ARC_LEN=628;
 
-const magSupported = ('Magnetometer' in window);
-magTag.textContent = magSupported ? 'OK' : 'N/A';
-magTag.className = 'tag ' + (magSupported?'y':'n');
+let magNativeHandle = null;
+
+async function magAvailable(){
+  if(NativeMagnet){ try{ return (await NativeMagnet.available()).available; }catch(e){ return false; } }
+  return ('Magnetometer' in window);
+}
+magAvailable().then(ok=>{
+  magTag.textContent = ok ? 'OK' : 'N/A';
+  magTag.className = 'tag ' + (ok?'y':'n');
+});
 
 magBtn.addEventListener('click', async ()=>{
   if(magRunning){ stopMag(); return; }
-  if(!magSupported){
+  const ok = await magAvailable();
+  if(!ok){
     magSt.textContent='UNSUPPORTED'; magSt.style.background='rgba(255,71,71,.14)'; magSt.style.color='#ff4747';
-    magNote.innerHTML='이 브라우저/기기는 자기장 센서를 지원하지 않습니다. (iOS 사파리는 차단됨)<br>안드로이드 크롬에서 열어보세요.';
+    magNote.innerHTML='이 기기에서 자기장 센서를 사용할 수 없습니다.';
     return;
   }
   try{
-    if(navigator.permissions){
-      try{ await navigator.permissions.query({name:'magnetometer'}); }catch(e){}
+    if(NativeMagnet){
+      magNativeHandle = await NativeMagnet.addListener('reading', ev => handleReading(ev.mag));
+      await NativeMagnet.start();
+    }else{
+      magSensor = new Magnetometer({frequency:15});
+      magSensor.addEventListener('reading', ()=> handleReading(Math.sqrt(magSensor.x*magSensor.x+magSensor.y*magSensor.y+magSensor.z*magSensor.z)));
+      magSensor.addEventListener('error', e=>{
+        magSt.textContent='SENSOR ERROR'; magNote.textContent='센서 접근이 거부되었습니다('+(e.error?.name||'')+').';
+      });
+      magSensor.start();
     }
-    magSensor = new Magnetometer({frequency:15});
-    magSensor.addEventListener('reading', onMag);
-    magSensor.addEventListener('error', e=>{
-      magSt.textContent='SENSOR ERROR'; magNote.textContent='센서 접근이 거부되었습니다('+(e.error?.name||'')+'). HTTPS 및 권한을 확인하세요.';
-    });
-    magSensor.start();
     magRunning=true; magBtn.textContent='■ 정지'; magBtn.classList.remove('primary');
   }catch(err){
-    magSt.textContent='START FAILED'; magNote.textContent='센서를 시작할 수 없습니다: '+err.message;
+    magSt.textContent='START FAILED'; magNote.textContent='센서를 시작할 수 없습니다: '+(err.message||err);
   }
 });
 
@@ -521,9 +552,7 @@ magZero.addEventListener('click', ()=>{
   magPeak.textContent='';
 });
 
-function onMag(){
-  const x=magSensor.x||0, y=magSensor.y||0, z=magSensor.z||0;
-  const mag = Math.sqrt(x*x+y*y+z*z);
+function handleReading(mag){
   lastMag = mag;
   const shown = baseline ? Math.abs(mag-baseline) : mag;
   magNum.textContent = shown.toFixed(0);
@@ -548,6 +577,8 @@ function onMag(){
   magPeak.textContent = magPeakV>=5 ? `PEAK +${magPeakV.toFixed(0)} µT` : '';
 }
 function stopMag(){
+  if(magNativeHandle){ try{ magNativeHandle.remove(); }catch(e){} magNativeHandle=null; }
+  if(NativeMagnet){ try{ NativeMagnet.stop(); }catch(e){} }
   if(magSensor){ try{magSensor.stop();}catch(e){} magSensor=null; }
   magRunning=false; magBtn.textContent='▶ 측정 시작'; magBtn.classList.add('primary');
   magSt.textContent='STANDBY'; magSt.style.color='#76818f'; magSt.style.background='#141821';
@@ -574,6 +605,7 @@ let NetworkScan=null;
 if(isNative){
   NetworkScan = window.Capacitor.registerPlugin('NetworkScan');
   scanTag.textContent='NATIVE'; scanTag.className='tag y';
+  ipEl.textContent='스캔하면 표시'; subEl.textContent='—';
 }else{
   scanTag.textContent='WEB · OFF'; scanTag.className='tag n';
   scanBtn.disabled=true; scanBtn.style.opacity=.4;
